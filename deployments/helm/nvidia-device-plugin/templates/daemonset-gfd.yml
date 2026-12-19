@@ -173,9 +173,13 @@ spec:
           - name: FAIL_ON_INIT_ERROR
             value: {{ .Values.failOnInitError | quote }}
         {{- end }}
-        {{- if typeIs "bool" .Values.noTimestamp }}
+        {{- $noTimestamp := .Values.noTimestamp }}
+        {{- if typeIs "bool" .Values.gfd.noTimestamp }}
+        {{- $noTimestamp = .Values.gfd.noTimestamp }}
+        {{- end }}
+        {{- if typeIs "bool" $noTimestamp }}
           - name: GFD_NO_TIMESTAMP
-            value: {{ .Values.noTimestamp | quote }}
+            value: {{ $noTimestamp | quote }}
         {{- end }}
         {{- if or (typeIs "string" .Values.sleepInterval) (typeIs "int" .Values.sleepInterval) }}
           - name: GFD_SLEEP_INTERVAL

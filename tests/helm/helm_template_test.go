@@ -385,6 +385,69 @@ func TestGFDDaemonsetNodeFeatureOwnerRefs(t *testing.T) {
 	}
 }
 
+func TestGFDDaemonsetNoTimestamp(t *testing.T) {
+	helmChartPath, err := filepath.Abs("../../deployments/helm/nvidia-device-plugin")
+	require.NoError(t, err)
+
+	testCases := []struct {
+		description            string
+		setJSON                map[string]string
+		expectedNoTimestampEnv []v1.EnvVar
+	}{
+		{
+			description: "neither value set omits the variable",
+		},
+		{
+			description:            "nested true",
+			setJSON:                map[string]string{"gfd.noTimestamp": "true"},
+			expectedNoTimestampEnv: []v1.EnvVar{{Name: "GFD_NO_TIMESTAMP", Value: "true"}},
+		},
+		{
+			description:            "nested false",
+			setJSON:                map[string]string{"gfd.noTimestamp": "false"},
+			expectedNoTimestampEnv: []v1.EnvVar{{Name: "GFD_NO_TIMESTAMP", Value: "false"}},
+		},
+		{
+			description:            "legacy root true",
+			setJSON:                map[string]string{"noTimestamp": "true"},
+			expectedNoTimestampEnv: []v1.EnvVar{{Name: "GFD_NO_TIMESTAMP", Value: "true"}},
+		},
+		{
+			description:            "legacy root false",
+			setJSON:                map[string]string{"noTimestamp": "false"},
+			expectedNoTimestampEnv: []v1.EnvVar{{Name: "GFD_NO_TIMESTAMP", Value: "false"}},
+		},
+		{
+			description: "nested false wins over root true",
+			setJSON: map[string]string{
+				"gfd.noTimestamp": "false",
+				"noTimestamp":     "true",
+			},
+			expectedNoTimestampEnv: []v1.EnvVar{{Name: "GFD_NO_TIMESTAMP", Value: "false"}},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.description, func(t *testing.T) {
+			options := &helm.Options{
+				SetValues:      map[string]string{"gfd.enabled": "true"},
+				SetJsonValues:  tc.setJSON,
+				KubectlOptions: k8s.NewKubectlOptions("", "", "k8s-device-plugin-test"),
+				Logger:         logger.Discard,
+			}
+
+			output, err := helm.RenderTemplateE(t, options, helmChartPath, "nvidia-device-plugin", []string{"templates/daemonset-gfd.yml"})
+			require.NoError(t, err)
+
+			var daemonset appsv1.DaemonSet
+			helm.UnmarshalK8SYaml(t, output, &daemonset)
+			require.Len(t, daemonset.Spec.Template.Spec.Containers, 1)
+
+			require.Equal(t, tc.expectedNoTimestampEnv, envVarsNamed(daemonset.Spec.Template.Spec.Containers[0].Env, "GFD_NO_TIMESTAMP"))
+		})
+	}
+}
+
 func TestDaemonsetNvidiaVisibleDevices(t *testing.T) {
 	helmChartPath, err := filepath.Abs("../../deployments/helm/nvidia-device-plugin")
 	require.NoError(t, err)
